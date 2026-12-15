@@ -1,0 +1,94 @@
+=== Q1. DATA QUALITY ===
+Panel rows 14,689, contracts 5,025; duplicate (contract, horizon) keys: 0; missing values: 0
+Outcome matches the Binance settlement candle for 100.0% of 7,201 audited contracts
+Why contracts drop out (price status at each horizon):
+price_status  before_listing  no_quote_before_cutoff    ok  stale_quote
+horizon_days                                                           
+1                       2020                       2  5179            0
+3                       2190                       0  5010            1
+6                       2249                       0  4952            0
+7                       6948                      15   238            0
+Quote age before forecast time (minutes): median 29.8, max 105
+Share of rows whose price did not change in the prior 24h: 1d 2.9%, 3d 0.5%, 6d 0.3%
+Share of rows already near-certain (price < 1% or > 99%): 1d 53.0%, 3d 23.0%, 6d 3.8%
+Strike ordering: 344 of 13,105 adjacent-strike pairs (2.6%) price higher for the higher strike; only 15 by more than 2 cents
+Rows by expiry year: 2024 121, 2025 4,179, 2026 10,389
+
+Test-set Brier skill vs market under each cleaning filter:
+                             filter  horizon_days  test_rows skill_bs_garch skill_logistic
+                           Original             1        891          -1.9%          +0.4%
+                           Original             3        891          +1.0%          +7.5%
+                           Original             6        891          +0.3%          +9.4%
+                  Drop stale quotes             1        890          -1.9%          +0.3%
+                  Drop stale quotes             3        888          +1.0%          +7.5%
+                  Drop stale quotes             6        891          +0.3%          +9.4%
+  Drop strike-order violations > 2¢             1        891          -1.9%          +0.5%
+  Drop strike-order violations > 2¢             3        891          +1.0%          +7.5%
+  Drop strike-order violations > 2¢             6        889          +0.0%          +9.2%
+Drop near-certain rows (<1% / >99%)             1        366          -1.9%          +0.1%
+Drop near-certain rows (<1% / >99%)             3        645          +1.0%          +7.4%
+Drop near-certain rows (<1% / >99%)             6        836          +0.3%          +9.5%
+            Train only on Sep 2025+             1        891          -1.9%          +0.7%
+            Train only on Sep 2025+             3        891          +1.0%          +7.8%
+            Train only on Sep 2025+             6        891          +0.3%          +9.6%
+
+=== Q2. WHAT DOES THE MARKET DO BETTER? (all rows; market and BS need no training) ===
+Brier = REL (calibration error, lower better) − RES (discrimination, higher better) + UNC
+ horizon_days              method  brier    REL    RES    UNC    AUC
+            1              Market 0.0485 0.0003 0.1998 0.2487 0.9852
+            1 BS (historical vol) 0.0478 0.0003 0.2005 0.2487 0.9850
+            1      BS (GARCH vol) 0.0476 0.0004 0.2011 0.2487 0.9856
+            3              Market 0.0751 0.0010 0.1741 0.2487 0.9634
+            3 BS (historical vol) 0.0753 0.0006 0.1732 0.2487 0.9621
+            3      BS (GARCH vol) 0.0748 0.0011 0.1743 0.2487 0.9645
+            6              Market 0.1106 0.0025 0.1399 0.2485 0.9229
+            6 BS (historical vol) 0.1103 0.0021 0.1398 0.2485 0.9211
+            6      BS (GARCH vol) 0.1086 0.0026 0.1417 0.2485 0.9273
+
+Implied volatility could be backed out for 77% of rows (prices between 0.5% and 99.5%)
+ horizon_days         mny  rows  implied_vol  realized_vol_30d  garch_vol
+            1       < −8%   112        0.759             0.434      0.497
+            1   −8 to −4%   518        0.515             0.411      0.432
+            1 −4 to −1.5%   485        0.390             0.390      0.419
+            1       ±1.5%   518        0.306             0.372      0.423
+            1   1.5 to 4%   440        0.374             0.383      0.420
+            1     4 to 8%   503        0.513             0.415      0.420
+            1        > 8%   171        0.792             0.462      0.450
+            3       < −8%   777        0.552             0.404      0.444
+            3   −8 to −4%   707        0.392             0.393      0.426
+            3 −4 to −1.5%   459        0.372             0.392      0.424
+            3       ±1.5%   384        0.295             0.386      0.426
+            3   1.5 to 4%   432        0.343             0.392      0.427
+            3     4 to 8%   625        0.390             0.395      0.424
+            3        > 8%   776        0.559             0.416      0.428
+            6       < −8%   897        0.448             0.407      0.438
+            6   −8 to −4%   740        0.379             0.391      0.436
+            6 −4 to −1.5%   405        0.371             0.382      0.433
+            6       ±1.5%   308        0.274             0.390      0.439
+            6   1.5 to 4%   436        0.341             0.391      0.437
+            6     4 to 8%   667        0.368             0.393      0.436
+            6        > 8%   978        0.468             0.415      0.437
+
+Brier by distance to strike (positive bs_minus_market = market better there):
+ horizon_days         mny   rows  brier_market  brier_bs  bs_minus_market
+            1       < −8% 1161.0        0.0000    0.0000          -0.0000
+            1   −8 to −4%  708.0        0.0099    0.0097          -0.0002
+            1 −4 to −1.5%  491.0        0.0849    0.0840          -0.0009
+            1       ±1.5%  617.0        0.2273    0.2196          -0.0077
+            1   1.5 to 4%  442.0        0.1030    0.1075           0.0044
+            1     4 to 8%  605.0        0.0149    0.0149           0.0000
+            1        > 8% 1001.0        0.0000    0.0000          -0.0000
+            3       < −8% 1080.0        0.0047    0.0046          -0.0001
+            3   −8 to −4%  711.0        0.0330    0.0330          -0.0001
+            3 −4 to −1.5%  472.0        0.1536    0.1539           0.0003
+            3       ±1.5%  553.0        0.2418    0.2383          -0.0035
+            3   1.5 to 4%  432.0        0.1793    0.1825           0.0032
+            3     4 to 8%  625.0        0.0710    0.0735           0.0025
+            3        > 8%  983.0        0.0085    0.0082          -0.0003
+            6       < −8%  915.0        0.0175    0.0162          -0.0013
+            6   −8 to −4%  742.0        0.0723    0.0714          -0.0008
+            6 −4 to −1.5%  483.0        0.1717    0.1697          -0.0019
+            6       ±1.5%  580.0        0.2483    0.2444          -0.0039
+            6   1.5 to 4%  436.0        0.2279    0.2289           0.0009
+            6     4 to 8%  667.0        0.1457    0.1500           0.0043
+            6        > 8%  985.0        0.0391    0.0396           0.0005
